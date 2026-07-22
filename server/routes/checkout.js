@@ -2,8 +2,8 @@ const router = require("express").Router();
 const payments = require("../services/payments");
 
 const orders = new Map();
+const confirmed = new Map(); // idempotency guard: order id -> charge
 
-// POST /checkout  -> create a pending order
 router.post("/", (req, res) => {
   const { cartId, amount, currency = "USD" } = req.body || {};
   if (!cartId) return res.status(400).json({ error: "cartId required" });
@@ -12,11 +12,15 @@ router.post("/", (req, res) => {
   res.status(201).json(order);
 });
 
-// POST /checkout/:id/confirm -> charge the card
-// NOTE: no dedupe — a retried/duplicated request charges the card twice.
+// POST /checkout/:id/confirm -> charge the card exactly once
 router.post("/:id/confirm", async (req, res) => {
   const order = orders.get(req.params.id);
   if (!order) return res.status(404).json({ error: "order not found" });
+
+  // Guard against retried/duplicated confirms double-charging the card.
+  if (confirmed.has(order.id)) {
+    return res.json({ ...order, status: "paid", chargeId: confirmed.get(order.id).id });
+  }
 
   const charge = await payments.chargeCard({
     amount: order.amount,
@@ -24,10 +28,10 @@ router.post("/:id/confirm", async (req, res) => {
     source: req.body?.source,
   });
 
+  confirmed.set(order.id, charge);
   order.status = "paid";
   order.chargeId = charge.id;
   res.json(order);
 });
 
-module.exports = { router, orders };
 module.exports = router;

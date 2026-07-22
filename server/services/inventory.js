@@ -1,15 +1,17 @@
-// Reserves stock for an order. Flat module functions (pre-refactor).
-const stock = new Map([["sku-1", 10], ["sku-2", 3]]);
-
-function reserveStock(sku, qty) {
-  const have = stock.get(sku) || 0;
-  if (have < qty) return { ok: false, reason: "insufficient" };
-  stock.set(sku, have - qty);
-  return { ok: true, remaining: stock.get(sku) };
+// Stock reservation, now behind a small class so we can swap the backing store.
+class InventoryService {
+  constructor(initial = { "sku-1": 10, "sku-2": 3 }) {
+    this.stock = new Map(Object.entries(initial));
+  }
+  reserve(sku, qty) {
+    const have = this.stock.get(sku) || 0;
+    if (have < qty) return { ok: false, reason: "insufficient" };
+    this.stock.set(sku, have - qty);
+    return { ok: true, remaining: this.stock.get(sku) };
+  }
+  release(sku, qty) {
+    this.stock.set(sku, (this.stock.get(sku) || 0) + qty);
+  }
 }
 
-function releaseStock(sku, qty) {
-  stock.set(sku, (stock.get(sku) || 0) + qty);
-}
-
-module.exports = { reserveStock, releaseStock };
+module.exports = { InventoryService };
